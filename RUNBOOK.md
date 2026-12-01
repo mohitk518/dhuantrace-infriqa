@@ -19,9 +19,9 @@ Who uses this: whoever is on call for a DhuanTrace node. The ops agent (`lib/ops
 
 | SLO | Target | Measured from |
 |---|---|---|
-| API availability | 99.5% of API requests without a 5xx | request metrics per route |
+| API availability | 99.5% of API requests without a 5xx (health probes excluded; judged from 20 requests up) | request metrics per route |
 | Read latency | p95 under 3,000 ms on GET routes with at least 5 requests (serverless cold starts included) | last 200 requests per route |
-| Outside services | error rate under 20%; fewer than 3 failures in a row | `lib/telemetry.js` |
+| Outside services | error rate under 20%; fewer than 3 failures in a row (a breach is a warning: every source has a fallback) | `lib/telemetry.js` |
 | Gemini budget | warn at 80% of the daily cap | `lib/cost.js` |
 | Hourly jobs | ran within the last 2 h, no errors | last job result |
 

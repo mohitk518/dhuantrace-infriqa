@@ -4,7 +4,7 @@
 
 DhuanTrace finds the farm fires satellites miss after 4 p.m., traces whose smoke is reaching a city, and drafts the alert for the district that can act.
 
-**Team Sant:** Mohit Katara and Divyansh Mathur · **Live app:** https://dhuantrace.vercel.app
+**Team Sant:** Mohit Katara and Divyansh Mathur · **Live app (Infriqa Phase 2):** https://dhuantrace-infriqa.vercel.app · **Ops dashboard:** https://dhuantrace-infriqa.vercel.app/ops.html · original edition: https://dhuantrace.vercel.app
 
 ## Infriqa Challenge, Phase 2 (Design · Build · Operate)
 

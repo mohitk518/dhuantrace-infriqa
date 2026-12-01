@@ -53,12 +53,16 @@ const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode
   const base = { at: Date.now(), requests: {}, upstreams: [], sources: {}, cost: cost.summary(), jobs: null, memory_mb: 100, data_dir_writable: true, demo_mode: false, security: { ops_token_set: true, job_token_ok: true, keys: {} } };
   assert(agent.diagnose(base).overall === 'healthy', 'clean signals diagnose as healthy');
   const sick = { ...base,
-    requests: { 'GET /api/analyze': { count: 100, errors_5xx: 5, p95_ms: 4200, errors_4xx: 0, rate_limited: 0 } },
+    requests: { 'GET /api/analyze': { count: 100, errors_5xx: 5, p95_ms: 4200, errors_4xx: 0, rate_limited: 0 }, 'GET /api/health': { count: 50, errors_5xx: 50, p95_ms: 5, errors_4xx: 0, rate_limited: 0 } },
     upstreams: [{ host: 'api.data.gov.in', name: 'CPCB', calls: 6, failed: 6, error_rate: 1, consecutive_failures: 6, p95_ms: 900, last_error: 'HTTP 502' }],
     sources: { stations: { mode: 'sample', note: 'CPCB API failed: HTTP 502' } } };
   const d = agent.diagnose(sick);
-  assert(d.overall === 'critical', 'failing upstream and 5% errors diagnose as critical');
-  assert(d.slo.availability.met === false && d.slo.availability.measured === 0.95, 'availability SLO measured at 95%');
+  assert(d.overall === 'critical', '5% API errors diagnose as critical');
+  const up = d.findings.find((f) => f.id === 'upstream-down:api.data.gov.in');
+  assert(up && up.severity === 'warning', 'a failing upstream with fallback is a warning, not critical');
+  const few = agent.diagnose({ ...base, requests: { 'GET /api/x': { count: 5, errors_5xx: 1, p95_ms: 10, errors_4xx: 0, rate_limited: 0 } } });
+  assert(!few.findings.some((f) => f.id === 'slo-availability'), 'availability not judged on fewer than 20 requests');
+  assert(d.slo.availability.met === false && d.slo.availability.measured === 0.95, 'availability SLO measured at 95% (health probe excluded)');
   assert(d.findings.some((f) => f.id === 'upstream-down:api.data.gov.in' && f.action === 'refresh_sources'), 'down upstream gets the refresh action');
   assert(d.findings.some((f) => f.id.startsWith('slo-latency')), 'slow route found against the p95 SLO');
   assert(d.findings.every((f) => /^RUNBOOK\.md#/.test(f.runbook) && f.evidence), 'every finding has evidence and a runbook link');
