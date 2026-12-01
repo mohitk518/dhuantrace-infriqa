@@ -23,11 +23,26 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Syntax check every file
-        run: for f in server.js app.js fednode.js lib/*.js test/*.js static/i18n.js scripts/*.js; do node --check "$f"; done
+        run: for f in server.js app.js fednode.js lib/*.js test/*.js static/i18n.js scripts/*.js; do node --check "$f" || exit 1; done
       - name: Run all tests
         run: npm test
         env:
           DEMO_MODE: '1'
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No API keys or private keys in the code or its history
+        run: |
+          pat='AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{36}|xox[bp]-[A-Za-z0-9-]{20,}'
+          if git log -p --all | grep -E "$pat"; then echo "Possible secret found"; exit 1; fi
+          echo "No secrets found in $(git rev-list --all --count) commits"
+      - name: .env is never committed
+        run: test -z "$(git ls-files | grep -E '(^|/)\.env$')"
 
   docker:
     runs-on: ubuntu-latest
@@ -42,3 +57,5 @@ jobs:
           for i in $(seq 1 30); do curl -sf localhost:8080/api/health && break; sleep 1; done
           curl -sf localhost:8080/api/system | grep -q '"ok":true'
           curl -sf localhost:8080/api/openapi.json | grep -q '"openapi":"3.1.0"'
+          curl -sf localhost:8080/api/ops | grep -q '"overall"'
+          curl -sf localhost:8080/api/metrics | grep -q 'dhuantrace_http_requests_total'

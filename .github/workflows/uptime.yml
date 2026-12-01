@@ -1,0 +1,29 @@
+# Synthetic monitoring: checks the live deployment from outside every 30 minutes.
+# A failed run emails the repository owner (GitHub's default for failed scheduled workflows).
+# Set the repository variable LIVE_URL to change the target.
+name: uptime
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: ${{ vars.LIVE_URL || 'https://dhuantrace-infriqa.vercel.app' }}
+    steps:
+      - name: Liveness
+        run: curl -sf --retry 3 --retry-delay 10 --max-time 30 "$URL/api/health" | grep -q '"ok":true'
+      - name: Readiness (ops agent finds no critical problem)
+        run: |
+          body=$(curl -s --retry 2 --max-time 60 -w '\n%{http_code}' "$URL/api/health?deep=1")
+          echo "$body"
+          test "$(echo "$body" | tail -1)" = "200"
+      - name: Core flow answers (city analysis)
+        run: curl -sf --max-time 60 "$URL/api/analyze?city=indore" | grep -q '"attribution"'
