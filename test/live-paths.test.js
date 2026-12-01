@@ -1,4 +1,5 @@
 // Offline test of the live code paths: fakes each external API with responses in its documented format.
+process.env.DEMO_MODE = '0'; // this test checks the LIVE code paths, so demo mode must be off even when CI sets it
 process.env.DATA_DIR = require('path').join(require('os').tmpdir(), `dt-live-${Date.now()}`);
 process.env.FIRMS_MAP_KEY = 'test'; process.env.DATA_GOV_API_KEY = 'test'; process.env.GEMINI_API_KEY = 'test';
 const HOUR = 3600e3;
