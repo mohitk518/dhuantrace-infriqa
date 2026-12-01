@@ -29,6 +29,18 @@ DhuanTrace takes photos and readings from the public and sends alerts to officia
 | Keys end up in the container image or in git | `.env` is listed in `.gitignore`, `.dockerignore` and `.gcloudignore`; keys are read from the environment only | review of ignore files |
 | Container compromise | Runs as the unprivileged `node` user; only the data folder is writable | `Dockerfile` |
 
+## Added for Infriqa Phase 2 (1 Dec 2026)
+
+| Threat | Mitigation | Checked by |
+|---|---|---|
+| Someone triggers operational actions | `POST /api/ops/heal` needs `x-ops-token` (OPS_TOKEN, 16+ chars), compared in constant time; rate limited to 6/min; actions are only cache drops and the idempotent hourly jobs | `ops.test.js` (403 without or with a wrong token) |
+| API keys leak through error messages or dashboards | Every stored upstream error passes through `telemetry.redact()` (query keys and the FIRMS key in the path) | `ops.test.js` |
+| Abuse runs up an AI bill | Gemini daily cap (`GEMINI_DAILY_CAP`); past it the app answers with templates | `ops.test.js` |
+| Downgrade to plain HTTP, cross-window attacks | `Strict-Transport-Security` (1 year) and `Cross-Origin-Opener-Policy: same-origin` on every response | `ops.test.js` (HSTS) |
+| A key is committed by mistake | CI scans the full git history for Google, OpenAI, GitHub and Slack key patterns and private keys, and fails if `.env` is tracked | `.github/workflows/ci.yml` (secrets job) |
+
+The ops endpoints are read-only and public by design (open data project); they expose counts and redacted errors, never keys or personal data. `/api/ops` shows only whether each key is set (true/false).
+
 ## Known limits (not solved here)
 
 - Rate limits are per address and in memory, so they reset on restart and do not cover a botnet. A production deployment would add Cloud Armor or an API gateway.

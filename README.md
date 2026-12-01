@@ -6,15 +6,34 @@ DhuanTrace finds the farm fires satellites miss after 4 p.m., traces whose smoke
 
 **Team Sant:** Mohit Katara and Divyansh Mathur · **Live app:** https://dhuantrace.vercel.app
 
+## Infriqa Challenge, Phase 2 (Design · Build · Operate)
+
+This repository is the **Infriqa Phase 2 edition** of DhuanTrace. It was created on 1 Dec 2026 from the original [mohitk518/DhuanTrace](https://github.com/mohitk518/DhuanTrace) with its **full git history kept**, so judges can see exactly what existed before and what was added for this round (every Phase 2 commit is dated from 1 Dec 2026 on).
+
+| Pillar | Where to look |
+|---|---|
+| **Design (25)** | [ARCHITECTURE.md](ARCHITECTURE.md): system, AI and agent workflows, data design, cloud, cost, security · [COST.md](COST.md) · [SECURITY.md](SECURITY.md) |
+| **Build (30)** | Working app (link above) · 39 documented API operations (`/api-docs.html`) · offline test suite in CI on Node 22 and 24, container build check, secret scan |
+| **Operate (30)** | `/ops.html` live ops dashboard · ops agent `GET /api/ops` (SLOs, findings, safe self-healing) · Prometheus `GET /api/metrics` · readiness `GET /api/health?deep=1` · uptime workflow every 30 min · [RUNBOOK.md](RUNBOOK.md) |
+
+**Built during Infriqa Phase 2** (new in this repo; everything else existed before):
+- Ops agent (`lib/opsagent.js`): observe → diagnose against SLOs → safe, token-protected self-healing → incident log; every finding links a runbook section.
+- Upstream telemetry (`lib/telemetry.js`): calls, failures, consecutive failures and p95 latency for NASA FIRMS, CPCB, Open-Meteo, NASA GIBS and Gemini, with API keys redacted.
+- Cost meter and budget guard (`lib/cost.js`): Gemini calls and tokens per day and per feature, daily cap with template fallback, cache-savings counter, Estimated monthly cost.
+- Ops dashboard (`static/ops.html`), Prometheus endpoint, deep readiness check.
+- Security: HSTS and COOP headers, one constant-time token check for job and ops endpoints, rate limit on self-healing, secret scanning of the full history in CI.
+- CI fix: the live-path test failed whenever CI set `DEMO_MODE=1`; it now forces live mode for itself.
+- Docs: ARCHITECTURE.md, COST.md, RUNBOOK.md; uptime workflow.
+
 ## Problem it solves
 
-- Satellites that detect farm fires (VIIRS, MODIS) pass over India around 1:30 p.m. Farmers now burn mostly between 4 and 6 p.m., so a large share of fires is never seen.
+- Satellites that detect farm fires (VIIRS, MODIS) pass over India in the early afternoon (roughly 12:40 to 1:30 p.m. local time, depending on the satellite) and again after midnight. Farmers now burn mostly between 4 and 6 p.m., so a large share of fires is never seen.
 - Air-quality tools stop at showing the AQI. They don't say which district's fires are causing it, so nobody knows whom to alert.
 - Most projects focus on Delhi-NCR and Punjab. Central India, including Madhya Pradesh, burns heavily too and gets little attention.
 
 ## What it does
 
-1. **Live fire map.** It pulls NASA FIRMS fire detections from four satellite feeds for Madhya Pradesh, plus CPCB real-time AQI for every station in the state.
+1. **Live fire map.** It pulls NASA FIRMS fire detections from up to four satellite feeds (VIIRS on Suomi NPP, NOAA-20 and NOAA-21, plus MODIS; the app reports how many actually answered) for Madhya Pradesh, plus CPCB real-time AQI for every station in the state.
 2. **Citizen photo reports fill the evening gap.** Anyone sends a smoke photo. Gemini reads it, names the source (crop burning, garbage, industry, dust) and adds it to the map as a fire the satellite missed.
 3. **Smoke tracing.** Each fire's smoke is followed on the hourly wind field (Open-Meteo, 70-point grid, 36 hours). The app tells a city which districts' fires are in its air right now, and what share comes from each.
 4. **Forecast that knows about missed fires.** It starts from the CAMS air-quality forecast and adds the smoke from citizen-reported fires, which CAMS cannot know about.
