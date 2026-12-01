@@ -104,6 +104,8 @@
     'Shared forecast packet': 'साझा पूर्वानुमान पैकेट', 'Copy JSON': 'JSON कॉपी करें',
     "Each city node publishes its forecast and fire attribution in one open JSON format, so neighbouring cities and states can load each other's results. Machine endpoint:": 'हर शहर अपना पूर्वानुमान और आग का हिसाब एक खुले JSON फ़ॉर्मेट में छापता है, ताकि पड़ोसी शहर और राज्य एक-दूसरे के नतीजे ले सकें। मशीन पता:',
     'System health · is every part working right now?': 'सिस्टम की सेहत · क्या हर हिस्सा अभी काम कर रहा है?',
+    '/ops.html': '/ops.html',
+    'Operations dashboard with SLOs, the ops agent and the cost meter:': 'संचालन डैशबोर्ड: SLO, ऑप्स एजेंट और खर्च मीटर:',
     'Each data source says whether it is live or on labelled sample data, and why. Request counts and response times are measured by the server itself. API reference:': 'हर डेटा स्रोत बताता है कि वो लाइव है या नमूना डेटा पर, और क्यों। अनुरोधों की गिनती और जवाब का समय सर्वर खुद नापता है। API संदर्भ:',
     'Source': 'स्रोत', 'Detail': 'विवरण', 'running for': 'कब से चल रहा', 'requests served': 'अनुरोध पूरे', 'server errors': 'सर्वर गलतियाँ', 'Busiest endpoints': 'सबसे व्यस्त एंडपॉइंट',
     'Calls': 'कॉल', 'Median': 'मध्य', 'Refused': 'ठुकराए', 'Refresh': 'ताज़ा करें', 'API docs': 'API दस्तावेज़',

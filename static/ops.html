@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DhuanTrace · Operations</title>
+<style>
+  :root { --bg:#0f1417; --card:#171e22; --line:#2a343a; --text:#e6ecef; --muted:#93a3ab; --ok:#3fb27f; --warn:#e0a537; --bad:#e5534b; --info:#5aa0e6; }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text) }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  header h1 { font-size:18px; margin:0 }
+  header a { color:var(--info); text-decoration:none; font-size:14px }
+  .pill { padding:3px 10px; border-radius:99px; font-weight:600; font-size:13px }
+  .healthy { background:#173a2b; color:var(--ok) } .degraded { background:#3d3016; color:var(--warn) } .critical { background:#45201e; color:var(--bad) }
+  main { padding:16px 20px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)) }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0 }
+  section.wide { grid-column:1/-1 }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px }
+  table { width:100%; border-collapse:collapse; font-size:13px }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { color:var(--muted); font-weight:500 }
+  .num { font-variant-numeric:tabular-nums }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px }
+  .tile { border:1px solid var(--line); border-radius:8px; padding:10px }
+  .tile b { display:block; font-size:22px } .tile span { color:var(--muted); font-size:12px }
+  .sev { font-weight:600; font-size:12px; text-transform:uppercase } .sev.critical{color:var(--bad);background:none} .sev.warning{color:var(--warn)} .sev.info{color:var(--info)}
+  .muted { color:var(--muted); font-size:12px }
+  .ok { color:var(--ok) } .bad { color:var(--bad) }
+  code { background:#0b1013; padding:1px 5px; border-radius:4px }
+</style>
+</head>
+<body>
+<header>
+  <h1>DhuanTrace · Operations</h1>
+  <span id="overall" class="pill">…</span>
+  <span class="muted" id="when"></span>
+  <span style="flex:1"></span>
+  <a href="/">← App</a><a href="/api/metrics">Prometheus metrics</a><a href="/api/ops">Raw JSON</a><a href="/api-docs.html">API docs</a>
+</header>
+<main>
+  <section class="wide"><h2>Service level objectives</h2><div class="tiles" id="slo"></div><p class="muted" id="sloNote"></p></section>
+  <section class="wide"><h2>Ops agent findings</h2><table><thead><tr><th>Severity</th><th>Finding</th><th>Evidence</th><th>Runbook</th><th>Auto-action</th></tr></thead><tbody id="findings"></tbody></table></section>
+  <section><h2>Data sources</h2><table><thead><tr><th>Source</th><th>Mode</th><th>Note</th></tr></thead><tbody id="sources"></tbody></table></section>
+  <section><h2>Outside services</h2><table><thead><tr><th>Service</th><th class="num">Calls</th><th class="num">Fail</th><th class="num">p95 ms</th></tr></thead><tbody id="ups"></tbody></table><p class="muted" id="upsNote"></p></section>
+  <section><h2>Cost &amp; budget <span class="muted">(Estimated)</span></h2><div class="tiles" id="cost"></div><p class="muted" id="costNote"></p></section>
+  <section><h2>API routes</h2><table><thead><tr><th>Route</th><th class="num">Count</th><th class="num">p95 ms</th><th class="num">5xx</th><th class="num">429</th></tr></thead><tbody id="routes"></tbody></table></section>
+  <section class="wide"><h2>Incident log</h2><table><thead><tr><th>Time (IST)</th><th>Kind</th><th>Detail</th></tr></thead><tbody id="inc"></tbody></table></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ist = (ms) => ms ? new Date(ms + 5.5 * 3600e3).toISOString().replace('T', ' ').slice(0, 19) : '–';
+const tile = (v, label, cls = '') => `<div class="tile"><b class="${cls}">${esc(v)}</b><span>${esc(label)}</span></div>`;
+async function load() {
+  let d;
+  try { d = await (await fetch('/api/ops', { cache: 'no-store' })).json(); } catch (e) { $('overall').textContent = 'unreachable'; $('overall').className = 'pill critical'; return; }
+  $('overall').textContent = d.overall; $('overall').className = 'pill ' + d.overall;
+  $('when').textContent = `checked ${ist(d.observed_at)} IST · up ${Math.round(d.uptime_s / 60)} min · v${d.version} · memory ${d.memory_mb} MB`;
+  const s = d.slo, av = s.availability;
+  $('slo').innerHTML = tile(av.measured == null ? 'no data' : (av.measured * 100).toFixed(2) + '%', `availability (target ${av.target * 100}%)`, av.met === false ? 'bad' : 'ok')
+    + tile(s.latency.met ? 'met' : s.latency.slow_routes.length + ' slow', `p95 read latency < ${s.latency.target_p95_read_ms} ms`, s.latency.met ? 'ok' : 'bad')
+    + tile(s.freshness.live_sources.length + ' / ' + (s.freshness.live_sources.length + s.freshness.sample_sources.length), 'data sources live')
+    + tile(av.requests, 'API requests seen') + tile(d.counts.critical + ' / ' + d.counts.warning, 'critical / warnings', d.counts.critical ? 'bad' : '');
+  $('sloNote').textContent = s.note;
+  $('findings').innerHTML = d.findings.length ? d.findings.map((f) => `<tr><td><span class="sev ${f.severity}">${esc(f.severity)}</span></td><td>${esc(f.title)}</td><td>${esc(f.evidence)}</td><td><code>${esc(f.runbook)}</code></td><td>${esc(f.action || '–')}</td></tr>`).join('') : '<tr><td colspan="5" class="ok">No findings. All checks pass.</td></tr>';
+  const src = await (await fetch('/api/system', { cache: 'no-store' })).json().catch(() => ({ sources: {} }));
+  $('sources').innerHTML = Object.entries(src.sources || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="${v.mode === 'live' ? 'ok' : ''}">${esc(v.mode)}</td><td class="muted">${esc(v.note)}</td></tr>`).join('');
+  $('ups').innerHTML = d.upstreams.length ? d.upstreams.map((u) => `<tr><td>${esc(u.name)}</td><td class="num">${u.calls}</td><td class="num ${u.failed ? 'bad' : ''}">${u.failed}</td><td class="num">${u.p95_ms ?? '–'}</td></tr>`).join('') : '<tr><td colspan="4" class="muted">No outside calls yet on this instance (demo mode or cache).</td></tr>';
+  $('upsNote').textContent = d.recent_upstream_failures.length ? 'Last failure: ' + d.recent_upstream_failures[0].name + ' – ' + d.recent_upstream_failures[0].error : '';
+  const g = d.cost.gemini, c = d.cost.data_cache;
+  $('cost').innerHTML = tile(`${g.today.calls} / ${g.daily_cap}`, 'Gemini calls today / cap', g.cap_used_pct >= 80 ? 'bad' : '') + tile(g.today.blocked, 'calls held back by cap')
+    + tile((g.today.tokens_in + g.today.tokens_out).toLocaleString('en-IN'), 'Gemini tokens today') + tile('$' + g.est_month_usd_billed, 'est. bill this month')
+    + tile('$' + g.est_month_usd_if_paid, 'est. month if on paid tier') + tile(c.hit_rate == null ? '–' : Math.round(c.hit_rate * 100) + '%', `data cache hit rate (${c.hits} calls saved)`);
+  $('costNote').textContent = `${d.cost.label}. Worst case at the cap on the paid tier: $${g.worst_case_month_usd_at_cap}/month. ${d.cost.hosting.note}.`;
+  $('routes').innerHTML = Object.entries(src.requests || {}).slice(0, 15).map(([r, m]) => `<tr><td>${esc(r)}</td><td class="num">${m.count}</td><td class="num">${m.p95_ms ?? '–'}</td><td class="num ${m.errors_5xx ? 'bad' : ''}">${m.errors_5xx}</td><td class="num">${m.rate_limited}</td></tr>`).join('');
+  $('inc').innerHTML = d.incidents.length ? d.incidents.map((i) => `<tr><td class="num">${ist(i.at)}</td><td>${esc(i.kind)}</td><td>${esc(i.kind === 'heal' ? i.actions.map((a) => `${a.action}: ${a.detail}`).join('; ') : `${i.overall}: ${i.top || ''}`)}</td></tr>`).join('') : '<tr><td colspan="3" class="muted">No incidents on this instance.</td></tr>';
+}
+load(); setInterval(load, 15000);
+</script>
+</body>
+</html>

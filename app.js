@@ -26,6 +26,9 @@ const guard = require('./lib/guard');
 const satevidence = require('./lib/satevidence');
 const gcs = require('./lib/gcs');
 const crypto = require('crypto');
+const telemetry = require('./lib/telemetry');
+const cost = require('./lib/cost');
+const opsagent = require('./lib/opsagent');
 
 // Short-lived cache for the heavier statewide computations
 const heavy = new Map();
@@ -172,17 +175,74 @@ async function priorities() {
   return { generated_at: Date.now(), cities_checked: CITIES.length, population_note: 'Census 2011 urban population, approximate', districts };
 }
 
+// ---------- ops helpers ----------
+// Constant-time check of a shared secret from the environment (16+ characters required)
+function tokenOk(name, got) {
+  const want = String(process.env[name] || ''); got = String(got || '');
+  return want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}
+function opsCtx() {
+  return {
+    requests: () => guard.metrics(), upstreams: () => telemetry.snapshot(), sources: () => ({ ...src.status, gemini: geminiStatus() }),
+    cost: () => cost.summary(), jobs: () => lastJobs, writable: () => require('./lib/datastore').writable(),
+    dropSampleCaches: () => src.dropSampleCaches(), clearHeavy: () => { heavy.clear(); analysisCache.clear(); }, runJobs: () => hourlyJobs(),
+  };
+}
+// Prometheus text format, so any standard monitor (Grafana Cloud, Prometheus, Datadog agent) can scrape the app
+function prometheus() {
+  const L = [], esc = (v) => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const metric = (name, help, type, rows) => { L.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`); for (const [labels, v] of rows) if (v != null) L.push(`${name}${labels ? `{${Object.entries(labels).map(([k, x]) => `${k}="${esc(x)}"`).join(',')}}` : ''} ${v}`); };
+  const routes = Object.entries(guard.metrics());
+  metric('dhuantrace_http_requests_total', 'API requests by route', 'counter', routes.map(([r, m]) => [{ route: r }, m.count]));
+  metric('dhuantrace_http_errors_5xx_total', 'Server errors by route', 'counter', routes.map(([r, m]) => [{ route: r }, m.errors_5xx]));
+  metric('dhuantrace_http_rate_limited_total', 'Requests refused by the rate limiter', 'counter', routes.map(([r, m]) => [{ route: r }, m.rate_limited]));
+  metric('dhuantrace_http_p95_ms', 'p95 latency of the last 200 requests per route', 'gauge', routes.map(([r, m]) => [{ route: r }, m.p95_ms]));
+  const ups = telemetry.snapshot();
+  metric('dhuantrace_upstream_calls_total', 'Calls to outside services', 'counter', ups.map((u) => [{ host: u.host }, u.calls]));
+  metric('dhuantrace_upstream_failures_total', 'Failed calls to outside services', 'counter', ups.map((u) => [{ host: u.host }, u.failed]));
+  metric('dhuantrace_upstream_p95_ms', 'p95 latency to outside services', 'gauge', ups.map((u) => [{ host: u.host }, u.p95_ms]));
+  metric('dhuantrace_source_live', '1 when a data source is live, 0 on sample data', 'gauge', Object.entries({ ...src.status, gemini: geminiStatus() }).map(([k, v]) => [{ source: k }, v && v.mode === 'live' ? 1 : 0]));
+  const c = cost.summary();
+  metric('dhuantrace_gemini_calls_today', 'Gemini calls today (IST)', 'gauge', [[null, c.gemini.today.calls]]);
+  metric('dhuantrace_gemini_blocked_today', 'Gemini calls refused by the daily budget cap', 'gauge', [[null, c.gemini.today.blocked]]);
+  metric('dhuantrace_gemini_tokens_today', 'Gemini tokens today', 'gauge', [[{ dir: 'in' }, c.gemini.today.tokens_in], [{ dir: 'out' }, c.gemini.today.tokens_out]]);
+  metric('dhuantrace_data_cache_hits_total', 'Outside-data cache hits', 'counter', [[null, c.data_cache.hits]]);
+  metric('dhuantrace_data_cache_misses_total', 'Outside-data cache misses', 'counter', [[null, c.data_cache.misses]]);
+  metric('dhuantrace_memory_rss_bytes', 'Resident memory', 'gauge', [[null, process.memoryUsage().rss]]);
+  metric('dhuantrace_uptime_seconds', 'Seconds since start', 'gauge', [[null, Math.round((Date.now() - STARTED) / 1000)]]);
+  return L.join('\n') + '\n';
+}
+
 // ---------- routes ----------
 async function api(req, res, url) {
   const q = url.searchParams, p = url.pathname;
 
-  if (p === '/api/health') return send(res, 200, { ok: true });
+  if (p === '/api/health') {
+    if (q.get('deep') !== '1') return send(res, 200, { ok: true });
+    // Readiness: the app answers AND can compute; reports which data sources are live (never fails on sample data)
+    const d = opsagent.run(opsCtx());
+    return send(res, d.overall === 'critical' ? 503 : 200, { ok: d.overall !== 'critical', status: d.overall, critical: d.counts.critical, warnings: d.counts.warning, slo: d.slo, checked_at: Date.now() });
+  }
+
+  // ---------- Operate (Infriqa Phase 2): ops agent, cost, Prometheus metrics ----------
+  if (p === '/api/ops' && req.method === 'GET') {
+    const d = opsagent.run(opsCtx());
+    return send(res, 200, { ...d, upstreams: telemetry.snapshot(), recent_upstream_failures: telemetry.recentFailures(10), cost: cost.summary(), slo_targets: opsagent.SLO, incidents: opsagent.incidents.slice(0, 20), uptime_s: Math.round((Date.now() - STARTED) / 1000), version: require('./package.json').version });
+  }
+  if (p === '/api/ops/incidents') return send(res, 200, opsagent.incidents);
+  if (p === '/api/ops/heal' && req.method === 'POST') {
+    if (!tokenOk('OPS_TOKEN', req.headers['x-ops-token'])) return send(res, 403, { error: process.env.OPS_TOKEN ? 'Wrong or missing x-ops-token.' : 'Set OPS_TOKEN (16+ characters) to allow self-healing actions.' });
+    const d = opsagent.run(opsCtx());
+    const actions = await opsagent.heal(opsCtx(), d.findings);
+    return send(res, 200, { before: d.overall, actions, after: opsagent.run(opsCtx()).overall });
+  }
+  if (p === '/api/cost') return send(res, 200, cost.summary());
+  if (p === '/api/metrics') return send(res, 200, prometheus(), 'text/plain; version=0.0.4; charset=utf-8');
 
   // Hourly jobs, called by Cloud Scheduler on Cloud Run. Protected by a shared token (JOB_TOKEN).
   if (p === '/api/jobs/hourly' && req.method === 'POST') {
-    const want = String(process.env.JOB_TOKEN || ''), got = String(req.headers['x-job-token'] || '');
-    const ok = want.length >= 16 && got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
-    if (!ok) return send(res, 403, { error: want ? 'Wrong or missing x-job-token.' : 'Set JOB_TOKEN (16+ characters) to allow scheduled jobs.' });
+    const want = String(process.env.JOB_TOKEN || '');
+    if (!tokenOk('JOB_TOKEN', req.headers['x-job-token'])) return send(res, 403, { error: want ? 'Wrong or missing x-job-token.' : 'Set JOB_TOKEN (16+ characters) to allow scheduled jobs.' });
     return send(res, 200, await hourlyJobs());
   }
 
