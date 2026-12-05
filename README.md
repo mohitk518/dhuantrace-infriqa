@@ -1,28 +1,38 @@
 # DhuanTrace
 
-**Build with AI: Code for Communities, Second Edition · Track 02: Clean Air & Climate Resilience (Theme: Sustainability)**
+DhuanTrace finds the farm fires satellites miss after 4 p.m., traces whose smoke is reaching a city, and drafts the alert for the district that can act. It covers Madhya Pradesh first (51 districts, 12 cities) and runs on free public data: NASA FIRMS, CPCB, Open-Meteo and CAMS.
 
-DhuanTrace finds the farm fires satellites miss after 4 p.m., traces whose smoke is reaching a city, and drafts the alert for the district that can act.
+**Live app:** https://dhuantrace-infriqa.vercel.app · **Ops dashboard:** https://dhuantrace-infriqa.vercel.app/ops.html · **API docs:** https://dhuantrace-infriqa.vercel.app/api-docs.html · **Team Sant:** Mohit Katara and Divyansh Mathur
 
-**Team Sant:** Mohit Katara and Divyansh Mathur · **Live app (Infriqa Phase 2):** https://dhuantrace-infriqa.vercel.app · **Ops dashboard:** https://dhuantrace-infriqa.vercel.app/ops.html · original edition: https://dhuantrace.vercel.app
+## Design · Build · Operate: where to look
 
-## Infriqa Challenge, Phase 2 (Design · Build · Operate)
+This repository was created on 1 Dec 2026 from [mohitk518/DhuanTrace](https://github.com/mohitk518/DhuanTrace) with its full git history kept, so anyone can see what existed before and what was added after (every new commit is dated from 1 Dec 2026 on).
 
-This repository is the **Infriqa Phase 2 edition** of DhuanTrace. It was created on 1 Dec 2026 from the original [mohitk518/DhuanTrace](https://github.com/mohitk518/DhuanTrace) with its **full git history kept**, so judges can see exactly what existed before and what was added for this round (every Phase 2 commit is dated from 1 Dec 2026 on).
+| Criterion (weight) | What we built | Proof you can open |
+|---|---|---|
+| **Design (25%)** | System, AI and agent workflows, data design, cloud setup, cost and threat model, written down before the code changes | [ARCHITECTURE.md](ARCHITECTURE.md) · [COST.md](COST.md) · [SECURITY.md](SECURITY.md) · [SCALING.md](SCALING.md) |
+| **Build (30%)** | Working app with 39 documented API operations; 14 offline test files run in CI on Node 22 and 24 on every push, with a container build check and a secret scan of the full history | Live app · `/api-docs.html` · [.github/workflows/ci.yml](.github/workflows/ci.yml) · `npm test` |
+| **Operate (30%)** | Ops agent that checks SLOs, explains each finding with a measured number and a runbook link, and runs only safe, token-protected fixes; Prometheus metrics; deep readiness check; uptime check every 30 minutes | `/ops.html` · `GET /api/ops` · `GET /api/metrics` · `GET /api/health?deep=1` · [RUNBOOK.md](RUNBOOK.md) · [.github/workflows/uptime.yml](.github/workflows/uptime.yml) |
+| **Innovation, value and demo (15%)** | Fills the 4 to 8 p.m. burning window that satellites cannot see with trust-scored citizen photos, and names the district to alert, not just the AQI | [Impact in numbers](#impact-in-numbers) · [MODEL_CARD.md](MODEL_CARD.md) · walkthrough video (link added with the final submission) |
 
-| Pillar | Where to look |
-|---|---|
-| **Design (25)** | [ARCHITECTURE.md](ARCHITECTURE.md): system, AI and agent workflows, data design, cloud, cost, security · [COST.md](COST.md) · [SECURITY.md](SECURITY.md) |
-| **Build (30)** | Working app (link above) · 39 documented API operations (`/api-docs.html`) · offline test suite in CI on Node 22 and 24, container build check, secret scan |
-| **Operate (30)** | `/ops.html` live ops dashboard · ops agent `GET /api/ops` (SLOs, findings, safe self-healing) · Prometheus `GET /api/metrics` · readiness `GET /api/health?deep=1` · uptime workflow every 30 min · [RUNBOOK.md](RUNBOOK.md) |
+## Operational evidence
 
-**Built during Infriqa Phase 2** (new in this repo; everything else existed before):
-- Ops agent (`lib/opsagent.js`): observe → diagnose against SLOs → safe, token-protected self-healing → incident log; every finding links a runbook section.
-- Upstream telemetry (`lib/telemetry.js`): calls, failures, consecutive failures and p95 latency for NASA FIRMS, CPCB, Open-Meteo, NASA GIBS and Gemini, with API keys redacted.
-- Cost meter and budget guard (`lib/cost.js`): Gemini calls and tokens per day and per feature, daily cap with template fallback, cache-savings counter, Estimated monthly cost.
+What the running system reports about itself, and what we changed because of it:
+
+- **Diagnostics.** `GET /api/ops` returns an overall state and a list of findings. Each finding has a severity, the measured evidence and the runbook section to follow. Example from the live app on 5 Dec 2026: overall `healthy`, with an info finding that Gemini is on sample output because no `GEMINI_API_KEY` is set on this deployment.
+- **Upstream health.** `lib/telemetry.js` counts calls, failures, consecutive failures and p95 latency for NASA FIRMS, CPCB, Open-Meteo, NASA GIBS and Gemini (keys are redacted). A failing source with a working fallback is a warning, not an outage.
+- **Cost control.** `lib/cost.js` meters Gemini calls and tokens per day and per feature, stops calling Gemini past a daily cap (default 400) and falls back to a template, and counts the outside calls saved by the cache. Estimated worst case at the cap: about $17.4 a month on paid tiers (assumptions in [COST.md](COST.md)). The hackathon deployment runs on free tiers, so the bill is 0.
+- **Performance.** Load test with `scripts/loadtest.js` on a 2-vCPU container with cached sample data: 200 simultaneous users, about 2,560 requests a second, 95th percentile 231 ms, 0 errors (details under [Load test](#load-test)).
+- **Fixes made after looking at the signals.** The CI live-path test failed whenever CI set `DEMO_MODE=1`, so it now forces live mode for itself. Health probes and very small samples were skewing the availability number, so the ops agent now leaves them out.
+
+**Honest limits.** Counters are per serverless instance and reset when the instance is recycled. Until API keys are set on the live deployment, Gemini, FIRMS and CPCB parts of the demo show labelled sample data.
+
+## New in this edition
+
+- Ops agent (`lib/opsagent.js`): observe, diagnose against SLOs, safe token-protected self-healing, incident log; every finding links a runbook section.
+- Upstream telemetry (`lib/telemetry.js`) and cost meter with budget guard (`lib/cost.js`).
 - Ops dashboard (`static/ops.html`), Prometheus endpoint, deep readiness check.
 - Security: HSTS and COOP headers, one constant-time token check for job and ops endpoints, rate limit on self-healing, secret scanning of the full history in CI.
-- CI fix: the live-path test failed whenever CI set `DEMO_MODE=1`; it now forces live mode for itself.
 - Docs: ARCHITECTURE.md, COST.md, RUNBOOK.md; uptime workflow.
 
 ## Problem it solves
@@ -61,7 +71,7 @@ This repository is the **Infriqa Phase 2 edition** of DhuanTrace. It was created
 26. **System health and API docs.** A panel shows each data source's state and why, request counts and response times per endpoint, uptime and version (`/api/system`). Every endpoint is described in OpenAPI 3.1 (`/api/openapi.json`, readable at `/api-docs.html`); a test fails if a route is undocumented or a documented path does not exist.
 27. **Security.** Rate limits per address on every write, size and type checks on every body, a Content Security Policy and other security headers, open CORS for read-only data, internal errors hidden behind a reference code, and a non-root container. See [SECURITY.md](SECURITY.md) for the threat model.
 28. **Backup station data (failover).** Station AQI comes from CPCB through data.gov.in. If that fails (it was down during development), the app automatically uses the same CPCB stations through the World Air Quality Index Project (aqicn.org, free `WAQI_TOKEN`). WAQI publishes pollutants on the US EPA scale, so PM2.5 and PM10 are turned back into concentrations and then into CPCB NAQI sub-indices; stale stations are left out, the page says which source is in use, and data.gov.in is tried first again on every refresh. Only if both fail does the app fall back to labelled sample data.
-29. **Built for Google Cloud Run.** On Cloud Run the local disk is wiped at every restart and idle instances get no CPU, so two Google Cloud services keep the app honest there: **Cloud Storage** holds every saved file (reports, alerts, sensor readings, the forecast ledger, the federated samples); they are restored at start-up and copied back a few seconds after each save, using the service's own account (no key file). **Cloud Scheduler** calls `POST /api/jobs/hourly` at five past every hour with a secret token, so the ledger is written and scored around the clock even when nobody has the page open. `DEPLOY_CLOUD_RUN.bat` sets up both.
+29. **Built for Google Cloud Run.** On Cloud Run the local disk is wiped at every restart and idle instances get no CPU, so two Google Cloud services keep the app honest there: **Cloud Storage** holds every saved file (reports, alerts, sensor readings, the forecast ledger, the federated samples); they are restored at start-up and copied back a few seconds after each save, using the service's own account (no key file). **Cloud Scheduler** calls `POST /api/jobs/hourly` at five past every hour with a secret token, so the ledger is written and scored around the clock even when nobody has the page open.
 30. **Hindi and English.** One button switches the whole page to Hindi, including the tour, the map legend, the citizen report form and the numbers-with-text lines; the alert and question language follow it. A test fails if any page label or tour step lacks Hindi.
 31. **Scales across states and countries (region packs).** Everything tied to a place (districts, cities, borders, corridors, industrial areas, federated regions, pollution boards) lives in one JSON file, `regions/<id>.json`, chosen with `REGION`. Madhya Pradesh and Punjab–Haryana are built; the same server runs either with no code change, and the Punjab–Haryana pack traces smoke across the border into Pakistan. How to add a state, and what a BRICS country needs: [SCALING.md](SCALING.md).
 
@@ -73,43 +83,35 @@ This repository is the **Infriqa Phase 2 edition** of DhuanTrace. It was created
 
 ---
 
-## Setup (Hinglish)
+## Run it yourself
 
-### Step 1: Free API keys lo (lagbhag 10 minute)
+### 1. Free API keys (about 10 minutes, all optional)
 
-| Key | Kahan se milegi | Kitna time |
+| Key | Where to get it | Time |
 |---|---|---|
-| `FIRMS_MAP_KEY` | https://firms.modaps.eosdis.nasa.gov/api/map_key/ par email daalo, key turant mail pe aa jaati hai | 2 min |
-| `DATA_GOV_API_KEY` | https://data.gov.in par sign up karo, phir **My Account** mein API key copy karo | 5 min |
-| `GEMINI_API_KEY` | https://aistudio.google.com/apikey par "Create API key" | 1 min |
+| `FIRMS_MAP_KEY` | https://firms.modaps.eosdis.nasa.gov/api/map_key/ (the key arrives by email) | 2 min |
+| `DATA_GOV_API_KEY` | Sign up at https://data.gov.in, then copy the key from **My Account** | 5 min |
+| `GEMINI_API_KEY` | https://aistudio.google.com/apikey, "Create API key" | 1 min |
 
-Open-Meteo (wind aur CAMS forecast) ko key ki zaroorat nahi hai.
+Open-Meteo (wind and the CAMS forecast) needs no key. Without a key the app still runs: that source shows sample data and its status chip says "sample".
 
-Koi key na ho to bhi app chalega. Us source ke liye sample data dikhega, aur upar wale chip pe "sample" likha aayega.
+### 2. Run locally
 
-### Step 2: Apne computer pe chalao
-
-Node.js 22 ya usse naya chahiye (https://nodejs.org). Koi `npm install` ki zaroorat nahi hai.
+Node.js 22 or newer. No `npm install` needed.
 
 ```bash
-cd dhuantrace
-cp .env.example .env        # phir .env kholke teeno keys paste karo
+cd dhuantrace-infriqa
+cp .env.example .env        # then paste your keys into .env
 node server.js
 ```
 
-Browser mein http://localhost:8080 kholo. Upar ke chips green ("live") dikhne chahiye.
+Open http://localhost:8080. Run all tests with `npm test` (no internet or keys needed).
 
-Test chalane ke liye: `node test/live-paths.test.js` (17 checks, internet ki zaroorat nahi).
+### 3. Deploy
 
-### Step 3: Google Cloud Run pe deploy karo (live link ke liye)
+**Vercel** (used for the live link above): import the repository, add the keys as environment variables, deploy. `vercel.json` is included.
 
-**Aasaan tarika (Windows):** Google Cloud SDK install karo (https://cloud.google.com/sdk/docs/install), phir `DEPLOY_CLOUD_RUN.bat` pe double-click karo. Ye login karwayega, project ID poochhega, `.env` ki keys khud le lega aur deploy kar dega. Aakhir mein jo `https://...run.app` link aaye, wahi submission mein daalo.
-
-**Ya command se:**
-
-1. https://console.cloud.google.com par project banao aur billing on karo (hackathon credits chalenge).
-2. Google Cloud SDK install karo: https://cloud.google.com/sdk/docs/install, ya console mein **Cloud Shell** kholo (sabse aasaan; usme folder upload kar sakte ho).
-3. Folder ke andar ye command chalao (keys apni daalo):
+**Google Cloud Run:**
 
 ```bash
 gcloud run deploy dhuantrace \
@@ -120,17 +122,9 @@ gcloud run deploy dhuantrace \
   --set-env-vars FIRMS_MAP_KEY=xxxx,DATA_GOV_API_KEY=xxxx,GEMINI_API_KEY=xxxx
 ```
 
-Pehli baar APIs enable karne ka poochhe to `y` dabao. 3–5 minute mein ek `https://dhuantrace-....run.app` link milega. Wahi link submission mein daalo.
+`--max-instances 1` keeps all citizen reports in one place.
 
-`--max-instances 1` isliye hai taaki saari citizen reports ek hi jagah rahein.
-
-### Demo ke din safety
-
-Venue ka Wi-Fi kharab ho to `DEMO_MODE=1` set karo. Saara data sample se aayega aur app kabhi nahi tootega.
-
-```bash
-gcloud run services update dhuantrace --region asia-south1 --update-env-vars DEMO_MODE=1
-```
+**Offline demo:** set `DEMO_MODE=1` and every source uses sample data, so the app keeps working on a bad network.
 
 ---
 
