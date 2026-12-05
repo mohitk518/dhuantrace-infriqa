@@ -4,6 +4,12 @@ DhuanTrace finds the farm fires satellites miss after 4 p.m., traces whose smoke
 
 **Live app:** https://dhuantrace-infriqa.vercel.app · **Ops dashboard:** https://dhuantrace-infriqa.vercel.app/ops.html · **API docs:** https://dhuantrace-infriqa.vercel.app/api-docs.html · **Team Sant:** Mohit Katara and Divyansh Mathur
 
+| Live app (5 Dec 2026) | Ops dashboard (5 Dec 2026) |
+|---|---|
+| ![DhuanTrace live map with fires, smoke paths and city AQI](docs/screenshots/live-app-map.jpg) | ![DhuanTrace ops dashboard with SLOs, findings and cost meter](docs/screenshots/ops-dashboard.jpg) |
+
+Status chips on the page say which sources are live and which show sample data.
+
 ## Design · Build · Operate: where to look
 
 This repository was created on 1 Dec 2026 from [mohitk518/DhuanTrace](https://github.com/mohitk518/DhuanTrace) with its full git history kept, so anyone can see what existed before and what was added after (every new commit is dated from 1 Dec 2026 on).
